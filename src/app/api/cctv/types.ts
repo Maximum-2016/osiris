@@ -1,3 +1,5 @@
+import { isSnapshotHost, SNAPSHOT_HOSTS } from '@/lib/cctv-image-hosts';
+
 export type CctvStreamType = 'jpg' | 'hls' | 'iframe' | 'mjpeg' | 'mp4';
 
 export interface CctvCamera {
@@ -22,10 +24,12 @@ export interface CctvCamera {
  * plain http, which an https page blocks as mixed content, so the picture is
  * there in development and gone in production. The proxy re-serves it over
  * https. ss.nmroads.com — New Mexico DOT's snapshots — is the same: it does
- * not answer on https at all. A host added here must also be in the proxy's
- * own allowlist.
+ * not answer on https at all. The rest are dedicated camera hosts that
+ * publish a public JPEG or PNG (see src/lib/cctv-image-hosts.ts). A host
+ * added here must also be in the proxy's own allowlist. Shared storage is
+ * not on this list.
  */
-const PROXY_IMAGE_HOSTS = ['infobanjirjps.selangor.gov.my', 'ss.nmroads.com'];
+const PROXY_IMAGE_HOSTS = ['infobanjirjps.selangor.gov.my', 'ss.nmroads.com', ...SNAPSHOT_HOSTS];
 
 /** The URL a browser can actually load this still from. */
 export function proxiedImageUrl(url: string): string {
@@ -38,6 +42,32 @@ export function proxiedImageUrl(url: string): string {
   return PROXY_IMAGE_HOSTS.some(h => host === h || host.endsWith('.' + h))
     ? `/api/cctv/proxy?url=${encodeURIComponent(url)}`
     : url;
+}
+
+/** Same-origin routes that already answer with a still. */
+const SAME_ORIGIN_STILL = /^\/api\/cctv\/(proxy\?|texas\/snapshot|scotland\/picture|singapore|estonia)/;
+
+/**
+ * What the viewer should be given for this camera.
+ *
+ * A public still on a dedicated camera host is marked jpg and loaded through
+ * the same-origin proxy, so the picture refreshes on the page and the
+ * detector can read its pixels. A live stream is left as it is. A link that
+ * is not a known still is left as a link.
+ */
+export function presentCamera<T extends { feed_url?: string; stream_type?: CctvStreamType }>(
+  cam: T,
+): T & { stream_type?: CctvStreamType } {
+  const feed = cam.feed_url;
+  const type = cam.stream_type;
+  if (!feed || (type && type !== 'jpg')) return cam;
+  if (feed.startsWith('/api/cctv/proxy?') || SAME_ORIGIN_STILL.test(feed)) {
+    return type === 'jpg' ? cam : { ...cam, stream_type: 'jpg' };
+  }
+  let host = '';
+  try { host = new URL(feed).hostname; } catch { return cam; }
+  if (!isSnapshotHost(host)) return cam;
+  return { ...cam, feed_url: proxiedImageUrl(feed), stream_type: 'jpg' };
 }
 
 /**

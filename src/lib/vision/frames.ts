@@ -74,6 +74,8 @@ export function cameraOf(raw: unknown): CatalogueCamera | null {
 
 let index: Index | null = null;
 let building: Promise<Index | null> | null = null;
+/** Cameras resolved one at a time on a cold function. Kept apart from the catalogue so a single hit cannot stand in for the whole list. */
+const singles = new Map<string, CatalogueCamera>();
 
 /** The catalogue is re-read when it has been rebuilt, at most once a minute; from disk, every five. */
 const REREAD_MS = 60_000;
@@ -99,6 +101,33 @@ async function load(): Promise<Index | null> {
     if (cam) cameras.set(cam.id, cam);
   }
   return { cameras, stills: [...cameras.values()].filter(c => c.still), builtAt, at: Date.now() };
+}
+
+/**
+ * One camera, by id.
+ *
+ * Uses the catalogue when this process already has it. Otherwise asks the
+ * source that owns the id, which is what a cold serverless function has to
+ * do: nothing else has warmed the list, and there is no snapshot on disk.
+ * Unknown ids are null. A source that does not answer throws SourceUnavailable.
+ */
+export async function cameraById(id: string): Promise<CatalogueCamera | null> {
+  const idx = await catalogue();
+  const known = idx?.cameras.get(id) ?? singles.get(id);
+  if (known) return known;
+
+  const { loadCamerasForId } = await import('@/lib/cctv-locate');
+  const list = await loadCamerasForId(id);
+  if (!list) return null;
+  const raw = list.find(item => {
+    if (!item || typeof item !== 'object') return false;
+    const rid = (item as { id?: unknown }).id;
+    return typeof rid === 'number' ? String(rid) === id : rid === id;
+  });
+  const cam = raw ? cameraOf(raw) : null;
+  if (!cam) return null;
+  singles.set(cam.id, cam);
+  return cam;
 }
 
 /** The camera catalogue, indexed by id. Null while it has never been built. */
@@ -231,6 +260,7 @@ export async function frameOf(cam: CatalogueCamera): Promise<Frame> {
 export function resetFrames() {
   index = null;
   building = null;
+  singles.clear();
   held.clear();
   inflight.clear();
 }

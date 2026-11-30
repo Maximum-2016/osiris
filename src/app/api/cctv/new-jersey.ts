@@ -11,7 +11,8 @@ import type { CctvCamera } from './types';
  * Bridge to Newark, Jersey City and Bergen County. Each has a position, a
  * mile marker and a live HLS stream on wink.njta.com (640×480 H.264, keyless,
  * CORS-open). The Authority publishes no still pictures, so these are video
- * only.
+ * only. wink.njta.com does answer a playlist over TLS from some networks;
+ * where it does not, there is still no snapshot to fall back to.
  *
  * NJDOT's own cameras (511nj.org) are not here: that site answers every
  * request from outside with 403.

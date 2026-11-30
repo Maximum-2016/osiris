@@ -13,9 +13,17 @@ vi.mock('@/lib/ssrf-guard', async importOriginal => ({
 
 let payload: { json: Buffer; builtAt: number } | undefined;
 let snapshot: { builtAt: number; regions: Record<string, unknown[]> } | null = null;
+let located: unknown[] | null = null;
+let locateError: Error | null = null;
 vi.mock('@/lib/cctv-snapshot', () => ({
   getPayload: () => payload,
   readSnapshot: async () => snapshot,
+}));
+vi.mock('@/lib/cctv-locate', () => ({
+  loadCamerasForId: async () => {
+    if (locateError) throw locateError;
+    return located;
+  },
 }));
 
 import { cameraOf, catalogue, frameOf, resetFrames, sniffImage, stillOf, stillsNear } from './frames';
@@ -38,6 +46,8 @@ beforeEach(() => {
   reply = () => new Response(JPEG);
   payload = undefined;
   snapshot = null;
+  located = null;
+  locateError = null;
 });
 
 describe('the catalogue', () => {
@@ -131,7 +141,14 @@ describe('GET /api/cctv/frame', () => {
 
   it('answers plainly when it cannot', async () => {
     expect((await get('')).status).toBe(400);
+    // No catalogue and no source for this id: it is missing, not still loading.
+    expect((await get('?id=madrid-a2')).status).toBe(404);
+    locateError = Object.assign(new Error('down'), { name: 'SourceUnavailable' });
     expect((await get('?id=madrid-a2')).status).toBe(503);
+    locateError = null;
+    located = [CAMERAS[0]];
+    expect((await get('?id=madrid-a2')).status).toBe(200);
+    located = null;
     useCatalogue();
     expect((await get('?id=nope')).status).toBe(404);
     expect((await get('?id=burgas')).status).toBe(422);

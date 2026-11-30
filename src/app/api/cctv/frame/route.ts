@@ -1,4 +1,4 @@
-import { catalogue, frameOf, FrameError } from '@/lib/vision/frames';
+import { cameraById, frameOf, FrameError } from '@/lib/vision/frames';
 import { getClientIp, isRateLimited } from '@/lib/ssrf-guard';
 
 /**
@@ -13,7 +13,8 @@ import { getClientIp, isRateLimited } from '@/lib/ssrf-guard';
  * only cameras in OSIRIS's catalogue can be fetched.
  */
 export const dynamic = 'force-dynamic';
-export const maxDuration = 15;
+// A cold function loads one source (budget 12s) and then the picture (8s).
+export const maxDuration = 30;
 
 const fail = (status: number, error: string) => Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -23,14 +24,15 @@ export async function GET(request: Request) {
   // A watch asks for a frame every few seconds; this is room for several at once, not for scraping.
   if (isRateLimited(`cctv-frame:${getClientIp(request)}`, 90)) return fail(429, 'Too many frames in a minute. Wait a moment.');
 
-  let cameras;
+  let camera;
   try {
-    cameras = await catalogue();
-  } catch {
-    cameras = null;
+    camera = await cameraById(id);
+  } catch (err) {
+    if (err instanceof Error && err.name === 'SourceUnavailable') {
+      return fail(503, 'That camera\'s source did not answer. Try again in a moment.');
+    }
+    return fail(503, 'That camera\'s source did not answer. Try again in a moment.');
   }
-  if (!cameras) return fail(503, 'The camera list is still loading. Try again in a moment.');
-  const camera = cameras.cameras.get(id);
   if (!camera) return fail(404, 'No camera with that id');
 
   try {

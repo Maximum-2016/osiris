@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import https from 'https';
 import http from 'http';
 import net from 'node:net';
+import { SNAPSHOT_HOSTS } from '@/lib/cctv-image-hosts';
 import { validateHost } from '@/lib/ssrf-guard';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,9 @@ const ALLOWED_HOSTS = [
   // Serve over plain http, which an https page blocks as mixed content.
   'infobanjirjps.selangor.gov.my',
   'ss.nmroads.com',
+  // Dedicated camera-still hosts. Same list the catalogue uses to decide
+  // which pictures go through this proxy. Shared storage is not included.
+  ...SNAPSHOT_HOSTS,
 ];
 
 // Taiwan Highway Bureau cameras are DigiEver encoders, and they emit a

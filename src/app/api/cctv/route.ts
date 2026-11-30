@@ -4,6 +4,7 @@ import { cachedSource, isStale, peekSource, seedSource } from '@/lib/sourceCache
 import { buildPayload, clearPayload, getPayload, readSnapshot, writeSnapshot, type Payload, type RegionCameras } from '@/lib/cctv-snapshot';
 import { createPool } from '@/lib/fetch-pool';
 import { inBox, parseBox } from '@/lib/cutout';
+import { presentCamera } from './types';
 
 export const maxDuration = 60;
 import { fetchAsfinagCameras } from './asfinag';
@@ -680,7 +681,7 @@ function rebuildPayload(): Payload | undefined {
   const sources: Record<string, number> = {};
   for (const region of ALL_REGIONS()) {
     for (const camera of regions[region] ?? []) {
-      cameras.push(camera);
+      cameras.push(presentCamera(camera));
       const label = String(camera.source ?? 'unknown');
       sources[label] = (sources[label] || 0) + 1;
     }
@@ -1051,7 +1052,7 @@ export async function GET(request: Request) {
           const id = String(cam.id);
           if (seen.has(id)) continue;
           seen.add(id);
-          cameras.push(cam);
+          cameras.push(presentCamera(cam));
         }
       }
       return NextResponse.json(
@@ -1093,7 +1094,7 @@ export async function GET(request: Request) {
 
     for (const region of regionsToFetch) {
       for (const cam of collected.cameras[region] ?? []) {
-        allCameras.push(cam);
+        allCameras.push(presentCamera(cam));
         sources[cam.source] = (sources[cam.source] || 0) + 1;
       }
     }
